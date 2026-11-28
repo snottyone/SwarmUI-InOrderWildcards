@@ -60,12 +60,19 @@ function inorderSelectLine(textarea, line) {
 
 /** Opens SwarmUI's wildcard editor for `file` at `line`. */
 function inorderEditLine(file, line) {
-    // the normal editor, not the experimental one (SwarmUI ticks that box by default on every page load) - same as unticking it by hand
+    // the normal editor, not the experimental one (SwarmUI ticks that box by default on every page load) - same as unticking
+    // it by hand; when the window closes again, the box goes back to how it was
+    let modal = $(wildcardHelpers.modalElem);
     if (wildcardHelpers.experimentalEditorElem.checked) {
         wildcardHelpers.experimentalEditorElem.checked = false;
         wildcardHelpers.toggleExperimentalEditor();
+        modal.one('hidden.bs.modal', () => {
+            if (!wildcardHelpers.experimentalEditorElem.checked) {
+                wildcardHelpers.experimentalEditorElem.checked = true;
+                wildcardHelpers.toggleExperimentalEditor();
+            }
+        });
     }
-    let modal = $(wildcardHelpers.modalElem);
     modal.one('shown.bs.modal', () => {
         let box = wildcardHelpers.contentsElem;
         if (box && box.tagName == 'TEXTAREA') {
