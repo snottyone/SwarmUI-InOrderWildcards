@@ -21,8 +21,7 @@ SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every*
 - Editing the file doesn't reset anything: the next image takes the next line after the one used last.
 - The position is kept per file, on the server, shared by all sessions. A SwarmUI restart starts at the top again.
 - An image takes its line when it starts generating; stopping in the middle of an image counts that line as used.
-- The image metadata shows the tag for the line it used: `inorder_<file>`: `<inorder:Prompts/BDSM Prompts, start=28>`. Its copy button (⧉) puts exactly that tag on the clipboard.
-- The same `<inorder:...>` file used twice in one prompt gives the same line both times.
+- The image metadata shows the tag for the line it used: `inorder_<file>`: `<inorder:Prompts/BDSM Prompts, start=28>`.- The same `<inorder:...>` file used twice in one prompt gives the same line both times.
 
 ## Install
 
