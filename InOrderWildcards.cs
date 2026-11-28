@@ -10,7 +10,7 @@ namespace InOrderWildcardsExtension;
 /// Positions are real file line numbers (as in an editor): '#' lines and empty lines are skipped, so commenting a line out
 /// or back in never shifts the others. &lt;inorder:file,start=N&gt; jumps to file line N once - when start= is added or its
 /// number changed - and then carries on. 'repeat' (r) repeats that one line; 'repeat=M' (r=M) loops over lines start..M
-/// (without start=: from the line it was on when the repeat came in). Short forms: s=N, r, r=M.
+/// Without start=, 'repeat=M' repeats line M. Short forms: s=N, r, r=M.
 /// A job takes its line when Swarm prepares it - before it waits for a backend - so a stopped job (queued or mid-generation)
 /// gives its line back and the next job takes it again.
 /// Swarm's own 'Wildcard Seed Behavior: Index' can't do this - it walks every wildcard in the prompt in step.</summary>
@@ -200,6 +200,11 @@ public class InOrderWildcards : Extension
             }
             // the range this picture may use: the whole file, or the repeat range
             int first = 0, last = lines.Length - 1;
+            if (opt.Repeat && opt.Start is null && opt.RepeatEnd > 0)
+            {
+                // repeat=N without start=: repeat line N, wherever the file stands (owner: 'it should loop line 65, no matter where it thinks it should be')
+                opt = opt with { Start = $"{opt.RepeatEnd}", StartLine = opt.RepeatEnd, RepeatEnd = 0 };
+            }
             if (opt.Repeat)
             {
                 int anchor;
