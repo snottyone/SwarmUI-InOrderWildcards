@@ -53,6 +53,7 @@ public class InOrderWildcards : Extension
         T2IPromptHandling.PromptTagProcessors["inorder"] = ProcessInOrder;
         T2IPromptHandling.PromptTagLengthEstimators["inorder"] = (data, context) => T2IPromptHandling.PromptTagLengthEstimators["wildcard"](UpTo(data, ','), context);
         T2IEngine.PostGenerateEvent += PictureArrived;
+        ScriptFiles.Add("Assets/inorder.js");
     }
 
     /// <summary>A picture arrived: its line is used for good. The ticket never reaches the image's metadata.</summary>
@@ -240,8 +241,8 @@ public class InOrderWildcards : Extension
             context.Input.ExtraMeta["used_wildcards"] = usedList;
         }
         usedList.Add(card);
-        // the tag that redoes this line
-        context.Input.ExtraMeta[$"inorder_{card}"] = $"<inorder:{card}, start={index + 1}>";
+        // shown as 'line N of M'; the copy icon next to it copies the tag that redoes the line (Assets/inorder.js)
+        context.Input.ExtraMeta[$"inorder_{card}"] = $"line {index + 1} of {lines.Length}";
         return context.Parse(LineText(lines[index])).Trim();
     }
 }
