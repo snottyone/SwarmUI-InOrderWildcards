@@ -144,7 +144,8 @@ public class InOrderWildcards : Extension
             context.Input.ExtraMeta["used_wildcards"] = usedList;
         }
         usedList.Add(card);
-        context.Input.ExtraMeta[$"inorder_{card}"] = $"line {index + 1} of {lines.Length}";
+        // the tag that redoes this line - the metadata's copy button puts exactly this on the clipboard
+        context.Input.ExtraMeta[$"inorder_{card}"] = $"<inorder:{card}, start={index + 1}>";
         return context.Parse(LineText(lines[index])).Trim();
     }
 }
