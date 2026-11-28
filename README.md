@@ -20,7 +20,7 @@ SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every*
 - Lines starting with `#` and empty lines are skipped. Commenting a prompt out (or back in) doesn't shift anything: it's simply skipped (or used again) when its turn comes. `start=` on a `#` line starts at the next active line.
 - Editing the file doesn't reset anything: the next image takes the next line after the one used last.
 - The position is kept per file, on the server, shared by all sessions. A SwarmUI restart starts at the top again.
-- An image takes its line when it starts generating; stopping in the middle of an image counts that line as used.
+- A job takes its line when SwarmUI prepares it - also while it's still queued. If you stop (interrupt) before its picture is made, the line comes back: the next jobs redo the stopped lines first, in order, then carry on. Only a picture that was actually made uses up its line.
 - The image metadata shows the tag for the line it used: `inorder_<file>`: `<inorder:Prompts/BDSM Prompts, start=28>`.- The same `<inorder:...>` file used twice in one prompt gives the same line both times.
 
 ## Install
