@@ -14,6 +14,12 @@ SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every*
 - Stop and start again: it carries on where it left off.
 - **`<inorder:MyPrompts,start=12>`** jumps to line 12 of the file - once, when you add `start=` or change its number. After that it carries on, even though `start=12` is still in the prompt. Take it out by hand when you don't need it any more, or change the number to jump again (eg to redo a prompt you just fixed).
 
+- **`<inorder:MyPrompts, start=6, repeat>`** repeats line 6 with every image (its wildcards still random).
+- **`<inorder:MyPrompts, start=35, repeat=62>`** goes through lines 35 to 62 and starts again at 35. Stop and start again with it still in the prompt: it carries on inside the range where it stopped.
+- Without `start=`, `repeat` repeats the line it's at now, and `repeat=62` loops from the line it's at now to 62.
+- Short forms: `s=6`, `r`, `r=62` - eg `<inorder:MyPrompts, s=35, r=62>`.
+- Mistakes show as a warning in SwarmUI: `repeat` on a `#` line repeats the next active line; a `repeat=` end before the start is ignored.
+
 ## Details
 
 - Line numbers are the file's real line numbers, as your editor (or SwarmUI's wildcard editor) shows them.

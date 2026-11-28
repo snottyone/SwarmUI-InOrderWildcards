@@ -122,12 +122,51 @@ public class InOrderWildcards : Extension
         return back;
     }
 
+
+    /// <summary>What a tag asks for. <see cref="Start"/>: the start= text (null if none), <see cref="StartLine"/> its line (1-based).
+    /// <see cref="Repeat"/>: repeat/r given; <see cref="RepeatEnd"/>: repeat=N's line (1-based, 0 = repeat one line).</summary>
+    public record class TagOptions(string Start = null, int StartLine = 1, bool Repeat = false, int RepeatEnd = 0);
+
+    /// <summary>Per wildcard file: which repeat the last prompt asked for (null = none). A different one starts a new range.</summary>
+    public static readonly Dictionary<string, string> LastRepeat = [];
+
+    /// <summary>Per wildcard file: first line (0-based) of the repeat range, for a repeat without start= (the line it was on when the repeat came in).</summary>
+    public static readonly Dictionary<string, int> RepeatAnchor = [];
+
+    /// <summary>First active line at or after <paramref name="from"/> within lines first..last (wrapping inside that range), or -1.</summary>
+    public static int NextActive(string[] lines, int from, int first, int last)
+    {
+        int count = last - first + 1;
+        if (count <= 0)
+        {
+            return -1;
+        }
+        if (from < first || from > last)
+        {
+            from = first;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            int line = first + (from - first + i) % count;
+            if (LineText(lines[line]) != "")
+            {
+                return line;
+            }
+        }
+        return -1;
+    }
+
     /// <summary>The file line (0-based) this image uses, or -1 if the file has no active line.
-    /// <paramref name="start"/> is the 'start=' text of this prompt (null if none), <paramref name="startLine"/> its line (1-based).
-    /// <paramref name="stop"/> is the job's stop token; <paramref name="ticket"/> comes back for <see cref="Delivered"/> (null if none needed).</summary>
-    public static int TakeLine(object input, string card, string[] lines, string start, int startLine, CancellationToken stop, out string ticket)
+    /// <paramref name="stop"/> is the job's stop token; <paramref name="ticket"/> comes back for <see cref="Delivered"/>;
+    /// <paramref name="warning"/> is a note for Swarm's warnings (null if none).</summary>
+    public static int TakeLine(object input, string card, string[] lines, TagOptions opt, CancellationToken stop, out string ticket, out string warning)
     {
         ticket = null;
+        warning = null;
+        if (lines.Length == 0)
+        {
+            return -1;
+        }
         lock (PositionLock)
         {
             Dictionary<string, int> mine = input is T2IParamInput realInput ? Taken.GetOrCreateValue(realInput) : null;
@@ -137,15 +176,66 @@ public class InOrderWildcards : Extension
             }
             List<int> back = CollectStopped(card);
             int pos = Positions.TryGetValue(card, out int p) ? p : 0;
-            LastStart.TryGetValue(card, out string lastStart);
-            if (start != lastStart)
+            if (pos < 0 || pos >= lines.Length)
             {
-                if (start is not null)
+                pos = 0;
+            }
+            LastStart.TryGetValue(card, out string lastStart);
+            if (opt.Start != lastStart)
+            {
+                if (opt.Start is not null)
                 {
-                    pos = startLine - 1;
+                    pos = Math.Min(opt.StartLine - 1, lines.Length - 1);
                     back.Clear(); // a jump wins over lines of stopped jobs
                 }
-                LastStart[card] = start;
+                LastStart[card] = opt.Start;
+            }
+            string repeatKey = opt.Repeat ? $"{opt.RepeatEnd}|{opt.Start}" : null;
+            LastRepeat.TryGetValue(card, out string lastRepeat);
+            if (repeatKey != lastRepeat)
+            {
+                RepeatAnchor.Remove(card);
+                LastRepeat[card] = repeatKey;
+            }
+            // the range this picture may use: the whole file, or the repeat range
+            int first = 0, last = lines.Length - 1;
+            if (opt.Repeat)
+            {
+                int anchor;
+                if (opt.Start is not null)
+                {
+                    anchor = Math.Min(opt.StartLine - 1, lines.Length - 1);
+                }
+                else if (!RepeatAnchor.TryGetValue(card, out anchor))
+                {
+                    anchor = Math.Max(0, NextActive(lines, pos, 0, lines.Length - 1));
+                    RepeatAnchor[card] = anchor;
+                }
+                if (opt.RepeatEnd == 0)
+                {
+                    if (LineText(lines[anchor]) == "")
+                    {
+                        int next = NextActive(lines, anchor, 0, lines.Length - 1);
+                        warning = $"line {anchor + 1} is a '#' or empty line - repeating line {next + 1} instead";
+                        anchor = Math.Max(0, next);
+                    }
+                    first = last = anchor;
+                }
+                else if (opt.RepeatEnd - 1 < anchor)
+                {
+                    warning = $"repeat={opt.RepeatEnd} ends before the start line {anchor + 1} - repeat ignored";
+                }
+                else
+                {
+                    first = anchor;
+                    last = Math.Min(opt.RepeatEnd - 1, lines.Length - 1);
+                    if (NextActive(lines, first, first, last) < 0)
+                    {
+                        warning = $"lines {first + 1}-{last + 1} are all '#' or empty - repeat ignored";
+                        first = 0;
+                        last = lines.Length - 1;
+                    }
+                }
             }
             int found = -1;
             bool fromBack = false;
@@ -153,7 +243,7 @@ public class InOrderWildcards : Extension
             {
                 int line = back[0];
                 back.RemoveAt(0);
-                if (line < lines.Length && LineText(lines[line]) != "")
+                if (line >= first && line <= last && line < lines.Length && LineText(lines[line]) != "")
                 {
                     found = line;
                     fromBack = true;
@@ -162,19 +252,7 @@ public class InOrderWildcards : Extension
             }
             if (found < 0)
             {
-                if (pos < 0 || pos >= lines.Length)
-                {
-                    pos = 0;
-                }
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    int line = (pos + i) % lines.Length;
-                    if (LineText(lines[line]) != "")
-                    {
-                        found = line;
-                        break;
-                    }
-                }
+                found = NextActive(lines, pos, first, last);
             }
             if (found < 0)
             {
@@ -198,25 +276,49 @@ public class InOrderWildcards : Extension
         }
     }
 
-    /// <summary>The &lt;inorder:file&gt; / &lt;inorder:file,start=N&gt; tag.</summary>
+    /// <summary>Reads the options after the file name: start=N / s=N, repeat / r, repeat=N / r=N. Unknown parts go to <paramref name="unknown"/>.</summary>
+    public static TagOptions ParseOptions(IEnumerable<string> parts, List<string> unknown)
+    {
+        TagOptions opt = new();
+        foreach (string part in parts)
+        {
+            string p = part.Trim();
+            if (p == "")
+            {
+                continue;
+            }
+            string key = UpTo(p, '=').Trim().ToLowerInvariant();
+            string value = p.Contains('=') ? p[(p.IndexOf('=') + 1)..].Trim() : null;
+            if ((key == "start" || key == "s") && int.TryParse(value, out int n) && n >= 1)
+            {
+                opt = opt with { Start = value, StartLine = n };
+            }
+            else if ((key == "repeat" || key == "r") && value is null)
+            {
+                opt = opt with { Repeat = true, RepeatEnd = 0 };
+            }
+            else if ((key == "repeat" || key == "r") && int.TryParse(value, out int end) && end >= 1)
+            {
+                opt = opt with { Repeat = true, RepeatEnd = end };
+            }
+            else
+            {
+                unknown.Add(p);
+            }
+        }
+        return opt;
+    }
+
+    /// <summary>The &lt;inorder:file&gt; tag, with optional start=N / s=N, repeat / r, repeat=N / r=N.</summary>
     public static string ProcessInOrder(string data, T2IPromptHandling.PromptTagContext context)
     {
         string[] parts = context.Parse(data).Split(',');
         string name = parts[0].Trim();
-        string start = null;
-        int startLine = 1;
-        foreach (string part in parts.Skip(1))
+        List<string> unknown = [];
+        TagOptions opt = ParseOptions(parts.Skip(1), unknown);
+        foreach (string u in unknown)
         {
-            string p = part.Trim();
-            if (p.StartsWith("start=", StringComparison.OrdinalIgnoreCase) && int.TryParse(p["start=".Length..].Trim(), out int n) && n >= 1)
-            {
-                start = p["start=".Length..].Trim();
-                startLine = n;
-            }
-            else if (p != "")
-            {
-                context.TrackWarning($"In-order wildcard '{name}': '{p}' is not understood (use start=N with a line number from 1) and is ignored.");
-            }
+            context.TrackWarning($"In-order wildcard '{name}': '{u}' is not understood (use start=N, repeat or repeat=N) and is ignored.");
         }
         string card = T2IParamTypes.GetBestInList(name, WildcardsHelper.ListFiles);
         if (card is null)
@@ -226,7 +328,11 @@ public class InOrderWildcards : Extension
         }
         WildcardsHelper.Wildcard wildcard = WildcardsHelper.GetWildcard(card);
         string[] lines = FileLines(wildcard.Raw);
-        int index = TakeLine(context.Input, card, lines, start, startLine, context.Input.InterruptToken, out string ticket);
+        int index = TakeLine(context.Input, card, lines, opt, context.Input.InterruptToken, out string ticket, out string warning);
+        if (warning is not null)
+        {
+            context.TrackWarning($"In-order wildcard '{name}': {warning}.");
+        }
         if (index < 0)
         {
             return "";
