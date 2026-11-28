@@ -2,23 +2,27 @@
 
 One new prompt tag: **`<inorder:name>`**
 
-It works like `<wildcard:name>`, except it doesn't pick a random line: each generation takes the **next** line of the file - line 1, line 2, line 3 ... and back to line 1 after the last one.
+It works like `<wildcard:name>`, except it doesn't pick a random line: each generation takes the **next** line of the file - top to bottom, and back to the top after the last one.
 
-**Wildcards inside those lines stay random.** That's the point: if you keep whole prompts in a wildcard file (one prompt per line, each full of `<wildcard:...>` tags), `<inorder:MyPrompts>` goes through the prompts one by one, and every prompt still gets fresh random picks for its own wildcards.
+**Wildcards inside those lines stay random.** That's the point: if you keep whole prompts in a wildcard file (one prompt per line, each full of `<wildcard:...>` tags), `<inorder:MyPrompts>` goes through the prompts one by one with Generate Forever, and every prompt still gets fresh random picks for its own wildcards.
 
 SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every* wildcard in the prompt to index mode, so the inner wildcards stop being random.
 
 ## Use
 
-- Put `<inorder:MyPrompts>` in the prompt (same file names as `<wildcard:...>`, eg `<inorder:Prompts/Fantasy>`).
-- Set Images to the number of lines, or use Generate Forever - each image takes the next line.
-- Other wildcards in the prompt, outside the tag, behave as always.
+- Put `<inorder:MyPrompts>` in the prompt (same file names as `<wildcard:...>`, eg `<inorder:Prompts/Fantasy>`) and use Generate Forever (or Images = N).
+- Stop and start again: it carries on where it left off.
+- **`<inorder:MyPrompts,start=12>`** jumps to line 12 of the file - once, when you add `start=` or change its number. After that it carries on, even though `start=12` is still in the prompt. Take it out by hand when you don't need it any more, or change the number to jump again (eg to redo a prompt you just fixed).
 
-Details:
-- The position is kept per file, on the server, shared by all sessions. It starts at line 1 again after a SwarmUI restart, or when the file's lines change (after a wildcard refresh).
+## Details
+
+- Line numbers are the file's real line numbers, as your editor (or SwarmUI's wildcard editor) shows them.
+- Lines starting with `#` and empty lines are skipped. Commenting a prompt out (or back in) doesn't shift anything: it's simply skipped (or used again) when its turn comes. `start=` on a `#` line starts at the next active line.
+- Editing the file doesn't reset anything: the next image takes the next line after the one used last.
+- The position is kept per file, on the server, shared by all sessions. A SwarmUI restart starts at the top again.
+- An image takes its line when it starts generating; stopping in the middle of an image counts that line as used.
+- The image metadata shows which line was used (`inorder_<file>`: "line 9 of 65").
 - The same `<inorder:...>` file used twice in one prompt gives the same line both times.
-- The image metadata shows which line was used (`inorder_<file>`: "line 3 of 12").
-- Lines that are empty or start with `#` don't count, just like in normal wildcards.
 
 ## Install
 
