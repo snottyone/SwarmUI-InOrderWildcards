@@ -60,19 +60,9 @@ function inorderSelectLine(textarea, line) {
 
 /** Opens SwarmUI's wildcard editor for `file` at `line`. */
 function inorderEditLine(file, line) {
-    // the normal editor, not the experimental one (SwarmUI ticks that box by default on every page load) - same as unticking
-    // it by hand; when the window closes again, the box goes back to how it was
+    // the editor as SwarmUI has it - the "Use Experimental Editor" box is never touched; the line can only be selected in
+    // the normal editor (the experimental one has no text box)
     let modal = $(wildcardHelpers.modalElem);
-    if (wildcardHelpers.experimentalEditorElem.checked) {
-        wildcardHelpers.experimentalEditorElem.checked = false;
-        wildcardHelpers.toggleExperimentalEditor();
-        modal.one('hidden.bs.modal', () => {
-            if (!wildcardHelpers.experimentalEditorElem.checked) {
-                wildcardHelpers.experimentalEditorElem.checked = true;
-                wildcardHelpers.toggleExperimentalEditor();
-            }
-        });
-    }
     modal.one('shown.bs.modal', () => {
         let box = wildcardHelpers.contentsElem;
         if (box && box.tagName == 'TEXTAREA') {
@@ -81,24 +71,6 @@ function inorderEditLine(file, line) {
     });
     wildcardHelpers.editWildcard({ name: file });
 }
-
-// SwarmUI builds the wildcard editor once, at page load, from the "Use Experimental Editor" box. When the box changes
-// without its onchange (eg Firefox putting back the old tick after a reload), the window showed the experimental editor
-// with the box unticked. Every time the window opens, the editor is now made to match the box.
-function inorderSyncEditorToBox() {
-    if (typeof wildcardHelpers == 'undefined' || !wildcardHelpers.modalElem) {
-        setTimeout(inorderSyncEditorToBox, 200);
-        return;
-    }
-    $(wildcardHelpers.modalElem).on('show.bs.modal', () => {
-        let wantExperimental = wildcardHelpers.experimentalEditorElem.checked;
-        let isExperimental = wildcardHelpers.contentsElem && wildcardHelpers.contentsElem.tagName != 'TEXTAREA';
-        if (wantExperimental != isExperimental) {
-            wildcardHelpers.toggleExperimentalEditor();
-        }
-    });
-}
-inorderSyncEditorToBox();
 
 document.addEventListener('click', e => {
     if (!e.target || !e.target.closest) {
