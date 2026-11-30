@@ -105,6 +105,113 @@ document.addEventListener('click', e => {
     }
 }, true);
 
+// The prompt box's "<" suggestions: "inorder" in the list, then the wildcard files, then the options.
+// <inorder:            -> the wildcard files (Tab/click: "<inorder:File" stays open)
+// <inorder:File        -> ">" to close, ", start=", ", repeat", ", repeat="
+// <inorder:File, ...,  -> the options not used yet, and ">"
+// When a ">" already follows the cursor (editing a finished tag), no ">" is offered or added.
+function inorderRegisterCompletion() {
+    if (typeof promptTabComplete == 'undefined' || typeof wildcardHelpers == 'undefined') {
+        setTimeout(inorderRegisterCompletion, 200);
+        return;
+    }
+    const OPTIONS = [
+        { key: 'start', text: 'start=', desc: 'jump to this line once (eg start=12), then carry on' },
+        { key: 'repeat', text: 'repeat', desc: 'repeat one line with every image (the start= line, or the one it is at)' },
+        { key: 'repeat', text: 'repeat=', desc: 'go through the lines from start= to this one (eg repeat=62), then from start= again' }
+    ];
+    let closedAfterCursor = () => {
+        let box = document.activeElement;
+        if (!box || typeof getTextContent != 'function' || typeof getTextSelRange != 'function') {
+            return false;
+        }
+        try {
+            return getTextContent(box).substring(getTextSelRange(box)[0]).trimStart().startsWith('>');
+        }
+        catch (e) {
+            return false;
+        }
+    };
+    let entry = (apply, shown, desc) => ({ raw: apply, name: apply, clean: shown, desc: desc });
+    promptTabComplete.registerPrefix('inorder', 'Take the NEXT line of a wildcard file with each image, top to bottom (In-Order Wildcards)', (suffix) => {
+        let parts = suffix.split(',');
+        let file = parts[0].trim();
+        let fileLow = file.toLowerCase();
+        let closed = closedAfterCursor();
+        let last = parts[parts.length - 1].trim();
+        let current = last.toLowerCase();
+        let base = `<inorder:${parts.map(p => p.trim()).slice(0, -1).concat(['']).join(', ')}`;
+        if (parts.length == 1) {
+            let result = [];
+            if (fileLow in wildcardHelpers.wildcardNameCheck) {
+                let exact = wildcardHelpers.allWildcards.find(w => w.toLowerCase() == fileLow) || file;
+                if (!closed) {
+                    result.push(entry(`<inorder:${exact}>`, '>', 'done'));
+                }
+                for (let o of OPTIONS) {
+                    result.push(entry(`<inorder:${exact}, ${o.text}`, `, ${o.text}`, o.desc));
+                }
+            }
+            let files = promptTabComplete.getOrderedMatches(wildcardHelpers.allWildcards, fileLow).filter(w => w.toLowerCase() != fileLow);
+            for (let w of files) {
+                result.push(entry(`<inorder:${w}`, w, ''));
+            }
+            if (result.length == 0) {
+                return ['\nWildcard not found'];
+            }
+            return result;
+        }
+        if (!(fileLow in wildcardHelpers.wildcardNameCheck)) {
+            return ['\nWildcard not found'];
+        }
+        let used = parts.slice(1, -1).map(p => p.trim().toLowerCase().split('=')[0]).map(k => k == 's' ? 'start' : k == 'r' ? 'repeat' : k);
+        let numberDone = /\d$/.test(current);
+        if (/^(start|s)=\d*$/.test(current)) {
+            // the hint goes last: Tab on a selected hint line does nothing
+            let result = [];
+            if (numberDone) {
+                if (!closed) {
+                    result.push(entry(`${base}${last}>`, '>', 'done'));
+                }
+                if (!used.includes('repeat')) {
+                    result.push(entry(`${base}${last}, repeat`, ', repeat', OPTIONS[1].desc));
+                    result.push(entry(`${base}${last}, repeat=`, ', repeat=', OPTIONS[2].desc));
+                }
+            }
+            result.push('\nline number in the file, as the editor shows it');
+            return result;
+        }
+        if (/^(repeat|r)=\d*$/.test(current)) {
+            let result = [];
+            if (numberDone) {
+                if (!closed) {
+                    result.push(entry(`${base}${last}>`, '>', 'done'));
+                }
+                if (!used.includes('start')) {
+                    result.push(entry(`${base}${last}, start=`, ', start=', OPTIONS[0].desc));
+                }
+            }
+            result.push('\nlast line of the range, as the editor shows it');
+            return result;
+        }
+        let result = [];
+        if ((current == 'repeat' || current == 'r') && !closed) {
+            result.push(entry(`${base}${last}>`, '>', 'done'));
+        }
+        for (let o of OPTIONS) {
+            if (used.includes(o.key) || !o.text.startsWith(current) || o.text == current) {
+                continue;
+            }
+            result.push(entry(`${base}${o.text}`, o.text, o.desc));
+        }
+        if (!closed && current == '') {
+            result.push(entry(`${base.replace(/, $/, '')}>`, '>', 'done'));
+        }
+        return result;
+    });
+}
+inorderRegisterCompletion();
+
 // the clickable text shows it's clickable
 document.addEventListener('mouseover', e => {
     let entry = e.target && e.target.closest ? inorderEntryOf(e.target) : null;

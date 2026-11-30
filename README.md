@@ -18,6 +18,7 @@ SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every*
 - **`<inorder:MyPrompts, start=35, repeat=62>`** goes through lines 35 to 62 and starts again at 35. Stop and start again with it still in the prompt: it carries on inside the range where it stopped.
 - **`<inorder:MyPrompts, repeat=65>`** (no `start=`) repeats line 65, wherever the file stood. `repeat` alone repeats the line it's at now.
 - Short forms: `s=6`, `r`, `r=62` - eg `<inorder:MyPrompts, s=35, r=62>`.
+- The prompt box's suggestions know it: `<in` offers `inorder`, then the wildcard files (filtered as you type), then `>` (done), `, start=`, `, repeat` and `, repeat=`. After a number it offers `>` and the option not used yet. Typing inside a finished tag (eg `, r` before its `>`) offers the options without adding a second `>`.
 - Mistakes show as a warning in SwarmUI: `repeat` on a `#` line repeats the next active line; a `repeat=` end before the start is ignored.
 
 ## Details
