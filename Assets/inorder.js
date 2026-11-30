@@ -82,6 +82,24 @@ function inorderEditLine(file, line) {
     wildcardHelpers.editWildcard({ name: file });
 }
 
+// SwarmUI builds the wildcard editor once, at page load, from the "Use Experimental Editor" box. When the box changes
+// without its onchange (eg Firefox putting back the old tick after a reload), the window showed the experimental editor
+// with the box unticked. Every time the window opens, the editor is now made to match the box.
+function inorderSyncEditorToBox() {
+    if (typeof wildcardHelpers == 'undefined' || !wildcardHelpers.modalElem) {
+        setTimeout(inorderSyncEditorToBox, 200);
+        return;
+    }
+    $(wildcardHelpers.modalElem).on('show.bs.modal', () => {
+        let wantExperimental = wildcardHelpers.experimentalEditorElem.checked;
+        let isExperimental = wildcardHelpers.contentsElem && wildcardHelpers.contentsElem.tagName != 'TEXTAREA';
+        if (wantExperimental != isExperimental) {
+            wildcardHelpers.toggleExperimentalEditor();
+        }
+    });
+}
+inorderSyncEditorToBox();
+
 document.addEventListener('click', e => {
     if (!e.target || !e.target.closest) {
         return;
