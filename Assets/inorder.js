@@ -99,6 +99,7 @@ document.addEventListener('click', e => {
 // <inorder:            -> the wildcard files (Tab/click: "<inorder:File" stays open)
 // <inorder:File        -> ">" to close, ", start=", ", repeat", ", repeat="
 // <inorder:File, ...,  -> the options not used yet, and ">"
+// <inorder:a|b ...     -> a list: only a help line
 // When a ">" already follows the cursor (editing a finished tag), no ">" is offered or added.
 function inorderRegisterCompletion() {
     if (typeof promptTabComplete == 'undefined' || typeof wildcardHelpers == 'undefined') {
@@ -123,7 +124,11 @@ function inorderRegisterCompletion() {
         }
     };
     let entry = (apply, shown, desc) => ({ raw: apply, name: apply, clean: shown, desc: desc });
-    promptTabComplete.registerPrefix('inorder', 'Take the NEXT line of a wildcard file with each image, top to bottom (In-Order Wildcards)', (suffix) => {
+    const LIST_HELP = '\nor a list: <inorder:a|b|c>, each image takes the next option';
+    promptTabComplete.registerPrefix('inorder', 'Take the NEXT line of a wildcard file with each image, top to bottom - or the next option of a list <inorder:a|b|c> (In-Order Wildcards)', (suffix) => {
+        if (suffix.includes('|')) {
+            return ['\nlist: each image takes the next option, in order'];
+        }
         let parts = suffix.split(',');
         let file = parts[0].trim();
         let fileLow = file.toLowerCase();
@@ -147,7 +152,13 @@ function inorderRegisterCompletion() {
                 result.push(entry(`<inorder:${w}`, w, ''));
             }
             if (result.length == 0) {
-                return ['\nWildcard not found'];
+                if (/^\d+(\.\d*)?\s*-\s*(\d+(\.\d*)?)?$/.test(file)) {
+                    return ['\nnumbers: each image takes the next one, in order'];
+                }
+                return ['\nWildcard not found', LIST_HELP];
+            }
+            if (file == '') {
+                result.push(LIST_HELP);
             }
             return result;
         }

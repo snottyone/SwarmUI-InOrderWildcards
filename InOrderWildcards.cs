@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using SwarmUI.Core;
 using SwarmUI.Text2Image;
@@ -13,7 +14,10 @@ namespace InOrderWildcardsExtension;
 /// Without start=, 'repeat=M' repeats line M. Short forms: s=N, r, r=M.
 /// A job takes its line when Swarm prepares it - before it waits for a backend - so a stopped job (queued or mid-generation)
 /// gives its line back and the next job takes it again.
-/// Swarm's own 'Wildcard Seed Behavior: Index' can't do this - it walks every wildcard in the prompt in step.</summary>
+/// Swarm's own 'Wildcard Seed Behavior: Index' can't do this - it walks every wildcard in the prompt in step.
+/// Lists: &lt;inorder:a|b|c&gt; works like &lt;random:a|b|c&gt; (same separators), but each generation takes the NEXT option.
+/// Number ranges count through (1-5: 1..5; 0.5-1.5: steps of the last digit written), also inside a list (1-3|cat: 1, 2, 3, cat).
+/// A list is known by its text: changing it starts it over at the first option.</summary>
 public class InOrderWildcards : Extension
 {
     /// <summary>Guards all the static state below.</summary>
@@ -52,7 +56,9 @@ public class InOrderWildcards : Extension
     public override void OnInit()
     {
         T2IPromptHandling.PromptTagProcessors["inorder"] = ProcessInOrder;
-        T2IPromptHandling.PromptTagLengthEstimators["inorder"] = (data, context) => T2IPromptHandling.PromptTagLengthEstimators["wildcard"](UpTo(data, ','), context);
+        T2IPromptHandling.PromptTagLengthEstimators["inorder"] = (data, context) => IsList(data)
+            ? T2IPromptHandling.PromptTagLengthEstimators["random"](data, context)
+            : T2IPromptHandling.PromptTagLengthEstimators["wildcard"](UpTo(data, ','), context);
         T2IEngine.PostGenerateEvent += PictureArrived;
         ScriptFiles.Add("Assets/inorder.js");
     }
@@ -315,9 +321,193 @@ public class InOrderWildcards : Extension
         return opt;
     }
 
-    /// <summary>The &lt;inorder:file&gt; tag, with optional start=N / s=N, repeat / r, repeat=N / r=N.</summary>
+    /// <summary>Prefix of the position keys of lists, so they never clash with wildcard file names ('|' can't be in a file name).</summary>
+    public const string ListKeyPrefix = "|list|";
+
+    /// <summary>One option of a list: plain text (one value), or a number range (one value per number:
+    /// <see cref="From"/> + <see cref="Step"/> × n, written with <see cref="Decimals"/> decimals).</summary>
+    public record class ListPart(string Text, long Count, bool IsRange = false, decimal From = 0, decimal Step = 0, int Decimals = 0);
+
+    /// <summary>Digits after the decimal point as written ("1.50" = 2).</summary>
+    public static int DecimalsOf(string number)
+    {
+        int dot = number.IndexOf('.');
+        return dot < 0 ? 0 : number.Length - dot - 1;
+    }
+
+    /// <summary>The number range an option is ("1-5", "0.5-1.5", "5-1" counts down), or null. Like Swarm's random: split at the
+    /// first '-', both sides plain numbers. Steps are 1 of the last digit written (0.5-1.5: 0.1). Null if it has more values than a long holds.</summary>
+    public static ListPart RangeOf(string option)
+    {
+        option = option.Trim();
+        int dash = option.IndexOf('-');
+        if (dash < 0)
+        {
+            return null;
+        }
+        string a = option[..dash].Trim(), b = option[(dash + 1)..].Trim();
+        if (!decimal.TryParse(a, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal from)
+            || !decimal.TryParse(b, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal to))
+        {
+            return null;
+        }
+        int decimals = Math.Max(DecimalsOf(a), DecimalsOf(b));
+        if (decimals > 20)
+        {
+            return null;
+        }
+        decimal step = 1m;
+        for (int i = 0; i < decimals; i++)
+        {
+            step /= 10;
+        }
+        decimal steps;
+        try
+        {
+            steps = Math.Floor(Math.Abs(to - from) / step);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+        if (steps >= long.MaxValue)
+        {
+            return null;
+        }
+        return new ListPart(option, (long)steps + 1, true, from, to < from ? -step : step, decimals);
+    }
+
+    /// <summary>True if the tag holds a list - a '|' outside nested tags, or a number range alone - rather than a wildcard file name.</summary>
+    public static bool IsList(string data)
+    {
+        int depth = 0;
+        foreach (char c in data)
+        {
+            if (c == '<')
+            {
+                depth++;
+            }
+            else if (c == '>')
+            {
+                depth--;
+            }
+            else if (c == '|' && depth == 0)
+            {
+                return true;
+            }
+        }
+        return RangeOf(data) is not null;
+    }
+
+    /// <summary>The options of a list, split like Swarm's random ('|', or '||' if there is one).</summary>
+    public static List<ListPart> ListParts(string data)
+    {
+        return [.. T2IPromptHandling.SplitSmart(data).Select(o => RangeOf(o) ?? new ListPart(o, 1))];
+    }
+
+    /// <summary>Value number <paramref name="index"/> (0-based) of the list: the option's raw text, or the number of a range.
+    /// <paramref name="isText"/> tells which.</summary>
+    public static string ValueAt(List<ListPart> parts, long index, out bool isText)
+    {
+        isText = false;
+        foreach (ListPart part in parts)
+        {
+            if (index < part.Count)
+            {
+                if (!part.IsRange)
+                {
+                    isText = true;
+                    return part.Text;
+                }
+                return (part.From + part.Step * index).ToString($"F{part.Decimals}", CultureInfo.InvariantCulture);
+            }
+            index -= part.Count;
+        }
+        return "";
+    }
+
+    /// <summary>The value (0-based) of the list this image uses. Like <see cref="TakeLine"/>: the same image (or the same list twice in
+    /// one prompt) gets the same value; values of stopped jobs are taken again first, in order.</summary>
+    public static int TakeOption(object input, string key, int count, CancellationToken stop, out string ticket)
+    {
+        ticket = null;
+        if (count < 1)
+        {
+            return -1;
+        }
+        lock (PositionLock)
+        {
+            Dictionary<string, int> mine = input is T2IParamInput realInput ? Taken.GetOrCreateValue(realInput) : null;
+            if (mine is not null && mine.TryGetValue(key, out int already))
+            {
+                return already;
+            }
+            List<int> back = CollectStopped(key);
+            int found = -1;
+            while (back.Count > 0)
+            {
+                int i = back[0];
+                back.RemoveAt(0);
+                if (i < count)
+                {
+                    found = i;
+                    break;
+                }
+            }
+            if (found < 0)
+            {
+                found = Positions.TryGetValue(key, out int p) && p >= 0 && p < count ? p : 0;
+                Positions[key] = (found + 1) % count;
+            }
+            if (mine is not null)
+            {
+                mine[key] = found;
+            }
+            ticket = $"{++TicketCounter}";
+            Outstanding[ticket] = new(key, found, stop, TicketCounter);
+            if (Outstanding.Count > MaxOutstanding)
+            {
+                Outstanding.Remove(Outstanding.MinBy(kv => kv.Value.Order).Key);
+            }
+            return found;
+        }
+    }
+
+    /// <summary>The &lt;inorder:a|b|c&gt; tag: the next option of the list. Tags inside an option stay random.</summary>
+    public static string ProcessList(string data, T2IPromptHandling.PromptTagContext context)
+    {
+        List<ListPart> parts = ListParts(data);
+        long total = 0;
+        foreach (ListPart part in parts)
+        {
+            total += part.Count;
+            if (total > int.MaxValue)
+            {
+                context.TrackWarning($"In-order list '{data}' has too many values and is ignored.");
+                return null;
+            }
+        }
+        string key = ListKeyPrefix + data.Trim();
+        int index = TakeOption(context.Input, key, (int)total, context.Input.InterruptToken, out string ticket);
+        if (index < 0)
+        {
+            return "";
+        }
+        if (ticket is not null)
+        {
+            context.Input.ExtraMeta[TicketKey + key] = ticket;
+        }
+        string value = ValueAt(parts, index, out bool isText);
+        return isText ? context.Parse(value).Trim() : value;
+    }
+
+    /// <summary>The &lt;inorder:file&gt; tag, with optional start=N / s=N, repeat / r, repeat=N / r=N - or a list &lt;inorder:a|b|c&gt;.</summary>
     public static string ProcessInOrder(string data, T2IPromptHandling.PromptTagContext context)
     {
+        if (IsList(data))
+        {
+            return ProcessList(data, context);
+        }
         string[] parts = context.Parse(data).Split(',');
         string name = parts[0].Trim();
         List<string> unknown = [];

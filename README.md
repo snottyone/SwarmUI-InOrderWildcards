@@ -1,6 +1,6 @@
 # In-Order Wildcards for SwarmUI
 
-One new prompt tag: **`<inorder:name>`**
+One new prompt tag: **`<inorder:name>`** - and its list form **`<inorder:a|b|c>`** (see [Lists](#lists)).
 
 It works like `<wildcard:name>`, except it doesn't pick a random line: each generation takes the **next** line of the file - top to bottom, and back to the top after the last one.
 
@@ -30,6 +30,17 @@ SwarmUI's own "Wildcard Seed Behavior: Index" can't do this: it switches *every*
 - A job takes its line when SwarmUI prepares it - also while it's still queued. If you stop (interrupt) before its picture is made, the line comes back: the next jobs redo the stopped lines first, in order, then carry on. Only a picture that was actually made uses up its line.
 - The image metadata shows the line it used: `inorder_<file>`: `line 28 of 65`. Its copy icon copies the tag that redoes that line: `<inorder:Prompts/BDSM Prompts, start=28>`. A click on `line 28 of 65` opens SwarmUI's wildcard editor for that file, on line 28 with the line selected; Save reloads the wildcard as usual. The line is selected only in the normal editor: untick "Use Experimental Editor" for that (the extension leaves that box alone).
 - The same `<inorder:...>` file used twice in one prompt gives the same line both times.
+
+## Lists
+
+For short things not worth a wildcard file: **`<inorder:red|blue|green>`** works like `<random:red|blue|green>`, but each image takes the **next** option - red, blue, green, red ...
+
+- Options are separated like with random: `|`, or `||` if there is one. Commas belong to the option: `<inorder:a great, big bird|a small, yellow dragon>`.
+- Tags inside an option stay random: `<inorder:a <wildcard:Colors> bird|a dragon>`.
+- Number ranges count through: `<inorder:1-5>` gives 1, 2, 3, 4, 5. Decimals step by the last digit written: `<inorder:0.5-1.5>` gives 0.5, 0.6 ... 1.5 (`0.50-1.50`: steps of 0.01). High to low counts down. A range inside a list is used number by number in its place: `<inorder:1-3|cat>` gives 1, 2, 3, cat.
+- A list is known by its text: change it and it starts again at the first option. The same list twice in one prompt gives the same option both times.
+- As with files: the position is kept on the server, shared by all sessions; a SwarmUI restart starts at the first option; a stopped job gives its option back.
+- No `start=` / `repeat` and no metadata line for lists.
 
 ## Install
 
