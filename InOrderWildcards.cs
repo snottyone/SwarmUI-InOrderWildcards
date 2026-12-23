@@ -52,6 +52,16 @@ public class InOrderWildcards : Extension
     /// <summary>At most this many outstanding lines are remembered (jobs that failed without a stop never report back).</summary>
     public const int MaxOutstanding = 200;
 
+    /// <summary>Fills the extension's info, shown in Server > Extensions.</summary>
+    public InOrderWildcards()
+    {
+        ExtensionAuthor = "Snotty";
+        Description = "Goes through a wildcard line by line instead of at random, one line per image. Also for lists: <inorder:a|b|c>.";
+        License = "MIT";
+        ReadmeURL = "https://github.com/snottyone/SwarmUI-InOrderWildcards";
+        Tags = ["ui"];
+    }
+
     /// <inheritdoc/>
     public override void OnInit()
     {
